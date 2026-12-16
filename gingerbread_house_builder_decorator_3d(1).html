@@ -1,0 +1,2583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Gingerbread House Builder & Decorator 3D</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-midnight: #071120;
+      --panel-bg: rgba(13, 27, 48, 0.86);
+      --panel-border: rgba(253, 224, 150, 0.28);
+      --gold: #fbbf24;
+      --gold-light: #fef08a;
+      --cream: #fffbeb;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-midnight);
+      color: var(--cream);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #gameCanvas.placing-drag {
+      cursor: grabbing;
+    }
+
+    #gameCanvas.decorating {
+      cursor: crosshair;
+    }
+    /* Phase 1: 3D Placement & Rotation Controls */
+    .build-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(99vw, 1500px);
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 2px solid var(--panel-border);
+      border-radius: 24px;
+      padding: 12px 16px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    }
+
+    .build-controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .control-cluster {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(7, 15, 28, 0.65);
+      padding: 5px 8px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .cluster-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fde68a;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-right: 2px;
+    }
+
+    .nudge-btn {
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      font-size: 12px;
+      box-shadow: none;
+    }
+
+    .default-type-select {
+      background: #0f172a;
+      color: #fef08a;
+      border: 1.5px solid #f59e0b;
+      border-radius: 10px;
+      padding: 5px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Left Side Piece Selector Rail */
+    .side-piece-rail {
+      position: fixed;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 2px solid var(--panel-border);
+      border-radius: 22px;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 24;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .side-rail-title {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #fde68a;
+    }
+
+    .piece-icon-btn {
+      width: 58px;
+      padding: 7px 4px;
+      border-radius: 14px;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      box-shadow: none;
+    }
+
+    .piece-icon-btn .piece-emoji {
+      font-size: 20px;
+      line-height: 1.1;
+    }
+
+    .piece-icon-btn.selected-piece {
+      background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+      border-color: #fef08a;
+      color: #fff;
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.45);
+    }
+
+    .scale-val {
+      min-width: 38px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #93c5fd;
+    }
+
+    .place-btn {
+      background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+      color: #fff;
+      border: 2px solid #6ee7b7;
+      padding: 10px 22px;
+      font-size: 15px;
+      letter-spacing: 0.4px;
+    }
+
+    .build-hint {
+      font-size: 11px;
+      color: #cbd5e1;
+      text-align: center;
+      opacity: 0.9;
+    }
+
+    .key-badge {
+      background: rgba(0, 0, 0, 0.35);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      color: #fde68a;
+    }
+
+    #gameCanvas.orbiting:active {
+      cursor: grabbing;
+    }
+
+    /* Top HUD */
+    .hud-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .brand-card {
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1.5px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand-icon {
+      font-size: 28px;
+      line-height: 1;
+      filter: drop-shadow(0 2px 5px rgba(0,0,0,0.5));
+    }
+
+    .brand-title {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: clamp(17px, 2.3vw, 23px);
+      font-weight: 700;
+      color: var(--gold);
+      letter-spacing: 0.4px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+    }
+
+    .brand-subtitle {
+      font-size: clamp(11px, 1.4vw, 13px);
+      color: #fde68a;
+      opacity: 0.92;
+      margin-top: 2px;
+    }
+
+    .stats-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .stat-pill {
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1.5px solid var(--panel-border);
+      border-radius: 999px;
+      padding: 7px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .step-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .step-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1.5px solid rgba(251, 191, 36, 0.55);
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .step-dot.done {
+      background: var(--gold);
+      border-color: #fff;
+      box-shadow: 0 0 10px var(--gold);
+      transform: scale(1.15);
+    }
+
+    .icon-circle-btn {
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      color: var(--cream);
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .icon-circle-btn:hover {
+      transform: scale(1.08);
+      background: rgba(28, 55, 92, 0.95);
+    }
+
+    /* Cozy Buttons */
+    .btn {
+      border: none;
+      border-radius: 999px;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, filter 0.14s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.4), 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .btn:hover {
+      transform: translateY(-2px) scale(1.03);
+      filter: brightness(1.08);
+    }
+
+    .btn:active {
+      transform: translateY(2px) scale(0.97);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+    }
+
+    .btn.active-tool {
+      outline: 3px solid var(--gold-light);
+      outline-offset: 1px;
+      transform: translateY(-2px) scale(1.05);
+    }
+
+    /* Phase 1 Drop Controls */
+    .build-footer {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .drop-btn {
+      pointer-events: auto;
+      background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+      color: #fff;
+      border: 2px solid #fca5a5;
+      padding: 13px 28px;
+      font-size: 16px;
+      letter-spacing: 0.5px;
+    }
+
+    .key-badge {
+      background: rgba(0, 0, 0, 0.35);
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      color: #fecaca;
+    }
+
+    /* Camera Orbit Bar (Phase 2) */
+    .orbit-bar {
+      position: fixed;
+      top: 74px;
+      right: 16px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1.5px solid var(--panel-border);
+      border-radius: 20px;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 22;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .orbit-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .orbit-btn {
+      padding: 6px 11px;
+      border-radius: 12px;
+      background: #1e293b;
+      color: #fef3c7;
+      border: 1.5px solid #475569;
+      font-size: 12px;
+      box-shadow: none;
+    }
+
+    .orbit-btn.orbit-active {
+      background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+      border-color: #7dd3fc;
+      color: #fff;
+    }
+
+    .orbit-hint {
+      font-size: 10px;
+      color: #cbd5e1;
+      opacity: 0.85;
+      text-align: center;
+    }
+
+    /* Phase 2 Decorating Studio Toolbar */
+    .studio-dock {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(96vw, 940px);
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 2px solid var(--panel-border);
+      border-radius: 24px;
+      padding: 10px 14px;
+      z-index: 25;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      animation: slideUp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translate(-50%, 30px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+
+    .mode-switch {
+      display: flex;
+      background: rgba(7, 15, 28, 0.65);
+      padding: 4px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      gap: 6px;
+    }
+
+    .mode-btn {
+      padding: 7px 13px;
+      border-radius: 12px;
+      font-size: 13px;
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1.5px solid #334155;
+      box-shadow: none;
+    }
+
+    .mode-btn.selected {
+      background: linear-gradient(180deg, #ec4899 0%, #be185d 100%);
+      color: #fff;
+      border-color: #f9a8d4;
+      box-shadow: 0 3px 10px rgba(236, 72, 153, 0.4);
+    }
+
+    .palette-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .swatch-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255, 255, 255, 0.85);
+      padding: 0;
+    }
+
+    .divider {
+      width: 1px;
+      height: 24px;
+      background: rgba(255, 255, 255, 0.16);
+      margin: 0 2px;
+    }
+
+    .nozzle-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: #1e293b;
+      border: 1.5px solid #475569;
+      padding: 0;
+    }
+
+    .nozzle-dot {
+      border-radius: 50%;
+      background: #fff;
+      display: block;
+    }
+
+    .candy-btn {
+      padding: 5px 10px;
+      border-radius: 12px;
+      background: #1e293b;
+      border: 1.5px solid #475569;
+      color: #fff;
+      font-size: 16px;
+    }
+
+    .action-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-left: auto;
+    }
+
+    .util-btn {
+      padding: 8px 11px;
+      border-radius: 12px;
+      background: #334155;
+      color: #f8fafc;
+      border: 1.5px solid #64748b;
+      font-size: 12px;
+    }
+
+    .finish-btn {
+      padding: 8px 15px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #10b981 0%, #047857 100%);
+      color: #fff;
+      border: 2px solid #6ee7b7;
+      font-size: 13px;
+    }
+
+    /* Phase 3 Showcase Overlay */
+    .showcase-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 84px 16px 24px;
+    }
+
+    .showcase-banner {
+      background: rgba(11, 23, 42, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 2px solid rgba(251, 191, 36, 0.45);
+      border-radius: 24px;
+      padding: 14px 26px;
+      text-align: center;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+      animation: popScale 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes popScale {
+      from { opacity: 0; transform: scale(0.85) translateY(12px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .showcase-title {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: clamp(22px, 4vw, 34px);
+      color: var(--gold);
+      text-shadow: 0 2px 12px rgba(251, 191, 36, 0.4);
+    }
+
+    .showcase-rating {
+      font-size: clamp(13px, 2vw, 16px);
+      color: #fef3c7;
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    .showcase-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      pointer-events: auto;
+      animation: popScale 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    .secondary-btn {
+      background: rgba(30, 41, 59, 0.92);
+      color: #fef3c7;
+      border: 2px solid rgba(251, 191, 36, 0.4);
+      padding: 11px 18px;
+      font-size: 14px;
+    }
+
+    .primary-gold-btn {
+      background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+      color: #1e1b18;
+      border: 2px solid #fef08a;
+      padding: 11px 22px;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    /* Floating Alignment Feedback */
+    .floating-banner {
+      position: fixed;
+      top: 24%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 22px;
+      font-weight: 800;
+      color: #fef08a;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      z-index: 40;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.6s ease;
+    }
+
+    .floating-banner.show {
+      opacity: 1;
+      transform: translate(-50%, -95%);
+    }
+
+    .toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #065f46;
+      color: #ecfdf5;
+      border: 1.5px solid #34d399;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 50;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 680px) {
+      .side-piece-rail {
+        top: auto;
+        bottom: 168px;
+        left: 10px;
+        transform: none;
+        flex-direction: row;
+        padding: 6px;
+        gap: 5px;
+      }
+      .side-rail-title {
+        display: none;
+      }
+      .piece-icon-btn {
+        width: auto;
+        padding: 6px 8px;
+        flex-direction: row;
+        gap: 4px;
+      }
+      .orbit-bar {
+        top: auto;
+        bottom: 168px;
+        right: 10px;
+        padding: 6px 8px;
+      }
+      .studio-dock, .build-dock {
+        padding: 8px 10px;
+        gap: 7px;
+        border-radius: 20px;
+      }
+      .action-group {
+        width: 100%;
+        justify-content: flex-end;
+      }
+      .key-badge {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Three.js WebGL Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Floating Placement Callout & Toast -->
+  <div id="floatingCallout" class="floating-banner">✨ WALL PLACED! ✨</div>
+  <div id="toastMsg" class="toast">📸 3D Snapshot saved!</div>
+
+  <!-- Left Side Piece Palette -->
+  <aside class="side-piece-rail" id="sidePieceRail">
+    <span class="side-rail-title">Pieces</span>
+    <button class="btn piece-icon-btn selected-piece" data-piece-kind="wall" title="Plain Gingerbread Wall">
+      <span class="piece-emoji">🧱</span>
+      <span>Wall</span>
+    </button>
+    <button class="btn piece-icon-btn" data-piece-kind="gable_wall" title="Plain Gable Wall">
+      <span class="piece-emoji">📐</span><span>Gable</span>
+    </button>
+    <button class="btn piece-icon-btn" data-piece-kind="triangle" title="Gable Triangle Only">
+      <span class="piece-emoji">🔺</span><span>Triangle</span>
+    </button>
+    <button class="btn piece-icon-btn" data-piece-kind="roof" title="Plain Pitched Roof">
+      <span class="piece-emoji">⛺</span>
+      <span>Roof</span>
+    </button>
+    <button class="btn piece-icon-btn" data-piece-kind="pillar" title="Plain Gingerbread Pillar">
+      <span class="piece-emoji">🪵</span>
+      <span>Pillar</span>
+    </button>
+  </aside>
+
+  <!-- Top HUD -->
+  <header class="hud-header" id="hudHeader">
+    <div class="brand-card">
+      <span class="brand-icon">🏠</span>
+      <div>
+        <div class="brand-title">Gingerbread House 3D</div>
+        <div class="brand-subtitle" id="phaseSubtitle">Step 1: Position & rotate the Front Wall!</div>
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-pill" id="progressPill">
+        <span id="pieceLabel" style="color: #fde68a;">Piece 1/5</span>
+        <div class="step-dots" id="stepDots">
+          <span class="step-dot"></span>
+          <span class="step-dot"></span>
+          <span class="step-dot"></span>
+          <span class="step-dot"></span>
+          <span class="step-dot"></span>
+        </div>
+      </div>
+
+      <div class="stat-pill">
+        <span>🧱</span>
+        <span id="scoreText">0/5</span>
+      </div>
+
+      <button class="icon-circle-btn" id="retryBuildBtn" title="Restart Build">🔄</button>
+      <button class="icon-circle-btn" id="soundToggleBtn" title="Toggle Sound">🔊</button>
+    </div>
+  </header>
+
+  <!-- Phase 1: 3D Placement & Rotation Controls -->
+  <div class="build-dock" id="buildDock">
+    <div class="build-controls-row">
+      <!-- Default Object Type Selector -->
+      <div class="control-cluster">
+        <span class="cluster-label">Piece:</span>
+        <select id="defaultObjectSelect" class="default-type-select" title="Choose Gingerbread Piece">
+          <option value="wall">🧱 Default Wall</option>
+          <option value="gable_wall">📐 Default Gable Wall</option>
+          <option value="triangle">🔺 Gable Triangle</option>
+          <option value="roof">⛺ Default Roof</option>
+          <option value="pillar">🪵 Default Pillar</option>
+        </select>
+      </div>
+
+      <!-- Rotate Controls -->
+      <div class="control-cluster">
+        <span class="cluster-label">Rotate:</span>
+        <button class="btn nudge-btn" id="rotLeft90Btn" title="Rotate -90° (Q)">⟲ 90°</button>
+        <button class="btn nudge-btn" id="rotLeft15Btn" title="Rotate -15°">⟲ 15°</button>
+        <button class="btn nudge-btn" id="rotRight15Btn" title="Rotate +15°">⟳ 15°</button>
+        <button class="btn nudge-btn" id="rotRight90Btn" title="Rotate +90° (E / R)">⟳ 90°</button>
+      </div>
+
+      <!-- Position Nudge Controls -->
+      <div class="control-cluster">
+        <span class="cluster-label">Move:</span>
+        <button class="btn nudge-btn" id="nudgeLeftBtn" title="Move Left (A / Left)">◀</button>
+        <button class="btn nudge-btn" id="nudgeUpBtn" title="Move Back (W / Up)">▲</button>
+        <button class="btn nudge-btn" id="nudgeDownBtn" title="Move Forward (S / Down)">▼</button>
+        <button class="btn nudge-btn" id="nudgeRightBtn" title="Move Right (D / Right)">▶</button>
+      </div>
+
+      <!-- Undo & Confirm Place -->
+      <div class="control-cluster" style="margin-left: auto;">
+        <button class="btn util-btn" id="undoBuildBtn" title="Undo Last Wall">↩️ Undo</button>
+        <button class="btn nudge-btn" id="switchDecorateBtn" title="Switch to decorating whenever you want">🎨 Decorate</button>
+        <button class="btn place-btn" id="placePieceBtn">
+          <span>✅</span>
+          <span>Place Piece</span>
+          <span class="key-badge">SPACE</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- All-Axis (X, Y, Z) Scaling Controls -->
+    <div class="build-controls-row">
+      <div class="control-cluster">
+        <span class="cluster-label">Scale X:</span>
+        <button class="btn nudge-btn" id="scaleXMinusBtn" title="Shrink X Width (-)">-</button>
+        <span class="scale-val" id="scaleXVal">1.00x</span>
+        <button class="btn nudge-btn" id="scaleXPlusBtn" title="Stretch X Width (+)">+</button>
+      </div>
+
+      <div class="control-cluster">
+        <span class="cluster-label">Scale Z (Height):</span>
+        <button class="btn nudge-btn" id="scaleYMinusBtn" title="Shrink Z Height (-)">-</button>
+        <span class="scale-val" id="scaleYVal">1.00x</span>
+        <button class="btn nudge-btn" id="scaleYPlusBtn" title="Stretch Z Height (+)">+</button>
+      </div>
+
+      <div class="control-cluster">
+        <span class="cluster-label">Scale Y (Depth):</span>
+        <button class="btn nudge-btn" id="scaleZMinusBtn" title="Shrink Y Depth (-)">-</button>
+        <span class="scale-val" id="scaleZVal">1.00x</span>
+        <button class="btn nudge-btn" id="scaleZPlusBtn" title="Stretch Y Depth (+)">+</button>
+      </div>
+
+      <button class="btn nudge-btn" id="resetScaleBtn" title="Reset X, Y, Z Scale to 1.00x">⚖️ Reset Scale</button>
+    </div>
+
+    <div class="build-hint">
+      Drag the piece directly on the board to move • Right-drag empty space to orbit camera • Press <span class="key-badge">Q</span>/<span class="key-badge">E</span> to rotate • Scale <span class="key-badge">X</span>, <span class="key-badge">Y</span> (depth), <span class="key-badge">Z</span> (up) • <span class="key-badge">SPACE</span> to lock in place
+    </div>
+  </div>
+
+  <!-- Phase 2: 3D Camera Orbit Controls -->
+  <div class="orbit-bar hidden" id="orbitBar">
+    <div class="orbit-row">
+      <button class="btn orbit-btn" id="orbitLeftBtn" title="Rotate Left">⟲</button>
+      <button class="btn orbit-btn" id="toggleOrbitModeBtn" title="Toggle Camera Drag Mode">🎥 Orbit</button>
+      <button class="btn orbit-btn" id="orbitRightBtn" title="Rotate Right">⟳</button>
+    </div>
+    <div class="orbit-hint">Right-drag or Orbit to turn 360°</div>
+  </div>
+
+  <!-- Phase 2: Decorating Studio Dock -->
+  <aside class="studio-dock hidden" id="studioDock">
+    <div class="mode-switch">
+      <button class="btn mode-btn selected" id="modeIcingBtn">🍦 Pipe Icing</button>
+      <button class="btn mode-btn" id="modeCandyBtn">🍬 3D Candies</button>
+    </div>
+
+    <!-- Icing Colors & Nozzle Thickness -->
+    <div class="palette-group" id="icingControls">
+      <button class="btn swatch-btn active-tool" data-color="#ffffff" style="background: #ffffff;" title="Snow White"></button>
+      <button class="btn swatch-btn" data-color="#ef4444" style="background: #ef4444;" title="Candy Red"></button>
+      <button class="btn swatch-btn" data-color="#10b981" style="background: #10b981;" title="Mint Green"></button>
+      <button class="btn swatch-btn" data-color="#f472b6" style="background: #f472b6;" title="Berry Pink"></button>
+      <button class="btn swatch-btn" data-color="#fbbf24" style="background: #fbbf24;" title="Lemon Gold"></button>
+      <button class="btn swatch-btn" data-color="#5c2c0e" style="background: #5c2c0e;" title="Rich Chocolate"></button>
+      <button class="btn swatch-btn" data-color="#38bdf8" style="background: #38bdf8;" title="Sky Blue"></button>
+
+      <div class="divider"></div>
+
+      <button class="btn nozzle-btn" data-size="0.045" title="Fine Tip">
+        <span class="nozzle-dot" style="width: 5px; height: 5px;"></span>
+      </button>
+      <button class="btn nozzle-btn active-tool" data-size="0.08" title="Medium Tip">
+        <span class="nozzle-dot" style="width: 10px; height: 10px;"></span>
+      </button>
+      <button class="btn nozzle-btn" data-size="0.13" title="Thick Tip">
+        <span class="nozzle-dot" style="width: 16px; height: 16px;"></span>
+      </button>
+    </div>
+
+    <!-- 3D Candy Stamps -->
+    <div class="palette-group hidden" id="candyControls">
+      <button class="btn candy-btn active-tool" data-candy="peppermint" title="Peppermint Swirl">🍥</button>
+      <button class="btn candy-btn" data-candy="gumdrop" title="Sugared Gumdrop">🔴</button>
+      <button class="btn candy-btn" data-candy="candycane" title="Mini Candy Cane">🦯</button>
+      <button class="btn candy-btn" data-candy="button" title="Choco Button">🍪</button>
+      <button class="btn candy-btn" data-candy="star" title="Glowing Sugar Star">⭐</button>
+    </div>
+
+    <div class="control-cluster" id="candyRotationControls" title="Rotate the most recently placed candy in 3D">
+      <span class="cluster-label">Rotate candy (Blender axes):</span>
+      <button class="btn nudge-btn" id="candyRotX">X</button>
+      <button class="btn nudge-btn" id="candyRotY">Y</button>
+      <button class="btn nudge-btn" id="candyRotZ">Z</button>
+    </div>
+
+    <!-- Studio Actions -->
+    <div class="action-group">
+      <button class="btn util-btn" id="undoBtn" title="Undo Last">↩️ Undo</button>
+      <button class="btn util-btn" id="clearBtn" title="Clear All">🗑️ Clear</button>
+      <button class="btn finish-btn" id="finishBtn">✨ Light Up & Finish</button>
+    </div>
+  </aside>
+
+  <!-- Phase 3: Showcase Overlay -->
+  <section class="showcase-layer hidden" id="showcaseLayer">
+    <div class="showcase-banner">
+      <h1 class="showcase-title">✨ 3D Holiday Masterpiece! ✨</h1>
+      <p class="showcase-rating" id="showcaseRatingText">Structure: 100% • Sweetest Baker in the North Pole!</p>
+    </div>
+
+    <div class="showcase-actions">
+      <button class="btn secondary-btn" id="editMoreBtn">✏️ Keep Decorating</button>
+      <button class="btn secondary-btn" id="snapshotBtn">📸 Download Snapshot</button>
+      <button class="btn primary-gold-btn" id="buildAnotherBtn">🎄 Build Another</button>
+    </div>
+  </section>
+
+  <script>
+    /**
+     * ============================================================================
+     * GINGERBREAD HOUSE BUILDER & DECORATOR 3D (THREE.JS)
+     * - Completely plain, undecorated baked gingerbread starting pieces
+     * - 3-Tier 3D crane stacking with gravity, bounce & crumb bursts
+     * - 360-degree camera orbit + 3D surface-normal icing tube extrusion & 3D candies
+     * ============================================================================
+     */
+
+    // DOM Elements
+    const canvas = document.getElementById('gameCanvas');
+    const phaseSubtitle = document.getElementById('phaseSubtitle');
+    const pieceLabel = document.getElementById('pieceLabel');
+    const stepDots = document.getElementById('stepDots').children;
+    const scoreText = document.getElementById('scoreText');
+    const retryBuildBtn = document.getElementById('retryBuildBtn');
+    const soundToggleBtn = document.getElementById('soundToggleBtn');
+    const floatingCallout = document.getElementById('floatingCallout');
+    const toastMsg = document.getElementById('toastMsg');
+
+    const buildDock = document.getElementById('buildDock');
+    const sidePieceRail = document.getElementById('sidePieceRail');
+    const pieceIconBtns = document.querySelectorAll('.piece-icon-btn');
+    const defaultObjectSelect = document.getElementById('defaultObjectSelect');
+    const rotLeft90Btn = document.getElementById('rotLeft90Btn');
+    const rotLeft15Btn = document.getElementById('rotLeft15Btn');
+    const rotRight15Btn = document.getElementById('rotRight15Btn');
+    const rotRight90Btn = document.getElementById('rotRight90Btn');
+    const nudgeLeftBtn = document.getElementById('nudgeLeftBtn');
+    const nudgeRightBtn = document.getElementById('nudgeRightBtn');
+    const nudgeUpBtn = document.getElementById('nudgeUpBtn');
+    const nudgeDownBtn = document.getElementById('nudgeDownBtn');
+    const undoBuildBtn = document.getElementById('undoBuildBtn');
+    const placePieceBtn = document.getElementById('placePieceBtn');
+    const switchDecorateBtn = document.getElementById('switchDecorateBtn');
+
+    const scaleXMinusBtn = document.getElementById('scaleXMinusBtn');
+    const scaleXPlusBtn = document.getElementById('scaleXPlusBtn');
+    const scaleYMinusBtn = document.getElementById('scaleYMinusBtn');
+    const scaleYPlusBtn = document.getElementById('scaleYPlusBtn');
+    const scaleZMinusBtn = document.getElementById('scaleZMinusBtn');
+    const scaleZPlusBtn = document.getElementById('scaleZPlusBtn');
+    const resetScaleBtn = document.getElementById('resetScaleBtn');
+    const scaleXVal = document.getElementById('scaleXVal');
+    const scaleYVal = document.getElementById('scaleYVal');
+    const scaleZVal = document.getElementById('scaleZVal');
+    const clearBtn = document.getElementById('clearBtn');
+    const finishBtn = document.getElementById('finishBtn');
+    const candyRotX = document.getElementById('candyRotX');
+    const candyRotY = document.getElementById('candyRotY');
+    const candyRotZ = document.getElementById('candyRotZ');
+
+    const showcaseLayer = document.getElementById('showcaseLayer');
+    const showcaseRatingText = document.getElementById('showcaseRatingText');
+    const editMoreBtn = document.getElementById('editMoreBtn');
+    const snapshotBtn = document.getElementById('snapshotBtn');
+    const buildAnotherBtn = document.getElementById('buildAnotherBtn');
+
+    // ============================================================================
+    // WEB AUDIO SYNTHESIZER (Zero external audio files)
+    // ============================================================================
+    class HolidayAudio3D {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.lastPipeTime = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playRotateClick() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(680, now + 0.045);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.055);
+      }
+
+      playDropWhoosh() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.22);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      }
+
+      playLandThud(freq = 95) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      }
+
+      playPipeSquish() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        if (now - this.lastPipeTime < 0.07) return;
+        this.lastPipeTime = now;
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(460 + Math.random() * 140, now);
+        osc.frequency.exponentialRampToValueAtTime(640, now + 0.045);
+        gain.gain.setValueAtTime(0.045, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.055);
+      }
+
+      playCandyPop() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(1040, now + 0.09);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.11);
+      }
+
+      playJingleFanfare() {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const notes = [659.25, 659.25, 659.25, 659.25, 659.25, 659.25, 659.25, 783.99, 523.25, 587.33, 659.25];
+        const times = [0, 0.18, 0.36, 0.62, 0.80, 0.98, 1.24, 1.42, 1.60, 1.78, 1.98];
+        const now = this.ctx.currentTime;
+
+        notes.forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + times[idx]);
+          gain.gain.setValueAtTime(0.11, now + times[idx]);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + times[idx] + 0.17);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + times[idx]);
+          osc.stop(now + times[idx] + 0.18);
+        });
+      }
+    }
+
+    const audio = new HolidayAudio3D();
+
+    // ============================================================================
+    // THREE.JS SCENE, RENDERER & STUDIO LIGHTING SETUP
+    // ============================================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x071120);
+    scene.fog = new THREE.FogExp2(0x071120, 0.042);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 3.8, 8.2);
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      preserveDrawingBuffer: true
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+
+    // Warm Cozy North Pole Bakery Lighting
+    const ambientLight = new THREE.HemisphereLight(0xdbeafe, 0x3b1d0c, 0.72);
+    scene.add(ambientLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+    sunLight.position.set(5.5, 9.5, 6.5);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 25;
+    const dShadow = 5.5;
+    sunLight.shadow.camera.left = -dShadow;
+    sunLight.shadow.camera.right = dShadow;
+    sunLight.shadow.camera.top = dShadow;
+    sunLight.shadow.camera.bottom = -dShadow;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.55);
+    rimLight.position.set(-6, 5, -6);
+    scene.add(rimLight);
+
+    // Warm interior point light that illuminates during showcase
+    const interiorGlowLight = new THREE.PointLight(0xffb703, 0.2, 6);
+    interiorGlowLight.position.set(0, 0.95, 0);
+    scene.add(interiorGlowLight);
+
+    // ============================================================================
+    // PROCEDURAL TEXTURES & MATERIALS (Plain Baked Gingerbread & Peppermint)
+    // ============================================================================
+    function createGingerbreadTexture() {
+      const texCanvas = document.createElement('canvas');
+      texCanvas.width = 512;
+      texCanvas.height = 512;
+      const c = texCanvas.getContext('2d');
+
+      c.fillStyle = '#b45309';
+      c.fillRect(0, 0, 512, 512);
+
+      // Subtle baked cookie pores and sugar crystal speckles
+      for (let i = 0; i < 6500; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const r = 0.8 + Math.random() * 2.2;
+        c.fillStyle = Math.random() > 0.45 ? 'rgba(120, 53, 15, 0.24)' : 'rgba(217, 119, 6, 0.22)';
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(texCanvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createPeppermintTexture() {
+      const texCanvas = document.createElement('canvas');
+      texCanvas.width = 256;
+      texCanvas.height = 256;
+      const c = texCanvas.getContext('2d');
+
+      c.fillStyle = '#ffffff';
+      c.fillRect(0, 0, 256, 256);
+
+      c.save();
+      c.translate(128, 128);
+      for (let i = 0; i < 6; i++) {
+        c.rotate(Math.PI / 3);
+        c.fillStyle = '#ef4444';
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.quadraticCurveTo(45, -20, 128, 0);
+        c.arc(0, 0, 128, 0, 0.45);
+        c.quadraticCurveTo(35, 18, 0, 0);
+        c.fill();
+      }
+      c.restore();
+
+      return new THREE.CanvasTexture(texCanvas);
+    }
+
+    const gingerbreadTex = createGingerbreadTexture();
+    const peppermintTex = createPeppermintTexture();
+
+    const gingerbreadMat = new THREE.MeshStandardMaterial({
+      map: gingerbreadTex,
+      bumpMap: gingerbreadTex,
+      bumpScale: 0.018,
+      roughness: 0.82,
+      metalness: 0.02
+    });
+
+    const darkGingerbreadMat = new THREE.MeshStandardMaterial({
+      color: 0x7c2d12,
+      map: gingerbreadTex,
+      bumpMap: gingerbreadTex,
+      bumpScale: 0.022,
+      roughness: 0.85,
+      metalness: 0.02
+    });
+
+    const windowPaneMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      emissive: 0x0f172a,
+      emissiveIntensity: 0.2,
+      roughness: 0.2,
+      metalness: 0.15
+    });
+
+    // ============================================================================
+    // WINTER ENVIRONMENT & TURNTABLE CAKE BOARD
+    // ============================================================================
+    const snowGround = new THREE.Mesh(
+      new THREE.CylinderGeometry(16, 16, 0.4, 48),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.9 })
+    );
+    snowGround.position.y = -0.65;
+    snowGround.receiveShadow = true;
+    scene.add(snowGround);
+
+    // Background Pine Trees & Snowman
+    function addPineTree(x, z, scale) {
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.18, 0.6, 10),
+        new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 })
+      );
+      trunk.position.y = 0.3;
+      tree.add(trunk);
+
+      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.85 });
+      const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+
+      [
+        { y: 1.0, r: 0.85, h: 1.2 },
+        { y: 1.75, r: 0.65, h: 1.05 },
+        { y: 2.4, r: 0.45, h: 0.9 }
+      ].forEach((tier) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(tier.r, tier.h, 14), foliageMat);
+        cone.position.y = tier.y;
+        cone.castShadow = true;
+        tree.add(cone);
+
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(tier.r * 0.62, tier.h * 0.45, 14), snowCapMat);
+        cap.position.y = tier.y + tier.h * 0.28;
+        tree.add(cap);
+      });
+
+      tree.position.set(x, -0.45, z);
+      tree.scale.setScalar(scale);
+      scene.add(tree);
+    }
+
+    addPineTree(-4.8, -3.5, 1.15);
+    addPineTree(4.9, -3.2, 1.25);
+    addPineTree(-5.6, 1.8, 0.95);
+    addPineTree(5.4, 2.2, 1.05);
+
+    // Turntable Cake Stand Group (Holds all gingerbread pieces & decorations)
+    const turntableGroup = new THREE.Group();
+    scene.add(turntableGroup);
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c2c0e, roughness: 0.55 });
+    const cakeBoardMesh = new THREE.Mesh(new THREE.CylinderGeometry(3.75, 3.9, 0.2, 64), woodMat);
+    cakeBoardMesh.position.y = -0.1;
+    cakeBoardMesh.receiveShadow = true;
+    cakeBoardMesh.castShadow = true;
+    turntableGroup.add(cakeBoardMesh);
+
+    const pedestalMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.15, 0.32, 32), woodMat);
+    pedestalMesh.position.y = -0.36;
+    turntableGroup.add(pedestalMesh);
+
+    // ============================================================================
+    // PLAIN, UNDECORATED 3D GINGERBREAD WALL & ROOF BUILDERS (ZERO ICING / CANDY / WINDOWS / DOORS)
+    // ============================================================================
+    const DEG15 = Math.PI / 12;
+    const DEG90 = Math.PI / 2;
+
+    const PIECE_SPECS = [
+      {
+        id: 0,
+        name: 'Plain Wall',
+        idealPos: new THREE.Vector3(0, 0, 1.02),
+        idealRotY: 0,
+        hoverY: 0.45
+      },
+      {
+        id: 1,
+        name: 'Plain Wall',
+        idealPos: new THREE.Vector3(-1.22, 0, 0),
+        idealRotY: DEG90,
+        hoverY: 0.45
+      },
+      {
+        id: 2,
+        name: 'Plain Wall',
+        idealPos: new THREE.Vector3(1.22, 0, 0),
+        idealRotY: -DEG90,
+        hoverY: 0.45
+      },
+      {
+        id: 3,
+        name: 'Plain Wall',
+        idealPos: new THREE.Vector3(0, 0, -1.02),
+        idealRotY: DEG90 * 2,
+        hoverY: 0.45
+      },
+      {
+        id: 4,
+        name: 'Plain Roof',
+        idealPos: new THREE.Vector3(0, 1.48, 0),
+        idealRotY: 0,
+        hoverY: 2.05
+      }
+    ];
+
+    function buildPlainGingerbreadPiece(pieceId, customKind = 'wall') {
+      const group = new THREE.Group();
+      const raycastTargets = [];
+
+      const registerMesh = (mesh) => {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        raycastTargets.push(mesh);
+        group.add(mesh);
+        return mesh;
+      };
+
+      const wallThick = 0.16;
+      const wallH = 1.48;
+      const gablePeakH = 1.15;
+      const resolvedKind = customKind || 'wall';
+
+      if (resolvedKind === 'triangle') {
+        const w = 2.6;
+        const tri = new THREE.Shape();
+        tri.moveTo(-w / 2, 0); tri.lineTo(w / 2, 0); tri.lineTo(0, gablePeakH); tri.closePath();
+        const geo = new THREE.ExtrudeGeometry(tri, { depth: wallThick, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 });
+        geo.translate(0, 0, -wallThick / 2);
+        registerMesh(new THREE.Mesh(geo, gingerbreadMat));
+        group.userData = { id: pieceId, kind: 'triangle', width: w, height: gablePeakH, depth: wallThick, raycastTargets };
+      } else if (resolvedKind === 'gable_wall') {
+        // ------------------------------------------------------------------
+        // PLAIN GABLE WALL (Pure baked gingerbread slab with gable peak)
+        // ------------------------------------------------------------------
+        const w = 2.6;
+        const shape = new THREE.Shape();
+        shape.moveTo(-w / 2, 0);
+        shape.lineTo(w / 2, 0);
+        shape.lineTo(w / 2, wallH);
+        shape.lineTo(0, wallH + gablePeakH);
+        shape.lineTo(-w / 2, wallH);
+        shape.closePath();
+
+        const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
+          depth: wallThick,
+          bevelEnabled: true,
+          bevelThickness: 0.015,
+          bevelSize: 0.015,
+          bevelSegments: 2
+        });
+        extrudeGeo.translate(0, 0, -wallThick / 2);
+
+        registerMesh(new THREE.Mesh(extrudeGeo, gingerbreadMat));
+        group.userData = { id: pieceId, kind: 'gable_wall', width: w, height: wallH + gablePeakH, depth: wallThick, raycastTargets };
+
+      } else if (resolvedKind === 'wall') {
+        // ------------------------------------------------------------------
+        // PLAIN WALL (Pure baked gingerbread wall slab, no windows or doors)
+        // ------------------------------------------------------------------
+        const sideW = 1.92;
+        const wallMesh = registerMesh(new THREE.Mesh(new THREE.BoxGeometry(sideW, wallH, wallThick), gingerbreadMat));
+        wallMesh.position.y = wallH / 2;
+
+        group.userData = { id: pieceId, kind: 'wall', width: sideW, height: wallH, depth: wallThick, raycastTargets };
+
+      } else if (resolvedKind === 'roof') {
+        // ------------------------------------------------------------------
+        // PLAIN PITCHED ROOF (Two plain gingerbread slabs + plain chimney)
+        // ------------------------------------------------------------------
+        const spanW = 2.6;
+        const d = 2.32;
+        const slopeLen = Math.hypot(spanW / 2 + 0.22, gablePeakH + 0.12);
+        const slopeAngle = Math.atan2(gablePeakH, spanW / 2);
+        const slabGeo = new THREE.BoxGeometry(slopeLen, 0.13, d);
+
+        const leftSlab = registerMesh(new THREE.Mesh(slabGeo, darkGingerbreadMat));
+        leftSlab.position.set(-spanW * 0.27, gablePeakH * 0.52, 0);
+        leftSlab.rotation.z = slopeAngle;
+
+        const rightSlab = registerMesh(new THREE.Mesh(slabGeo, darkGingerbreadMat));
+        rightSlab.position.set(spanW * 0.27, gablePeakH * 0.52, 0);
+        rightSlab.rotation.z = -slopeAngle;
+
+        const chimney = registerMesh(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.65, 0.36), gingerbreadMat));
+        chimney.position.set(0.62, gablePeakH * 0.82, -0.35);
+
+        group.userData = { id: pieceId, kind: 'roof', width: spanW + 0.3, height: gablePeakH, depth: d, raycastTargets };
+
+      } else if (resolvedKind === 'pillar') {
+        // ------------------------------------------------------------------
+        // PLAIN GINGERBREAD PILLAR
+        // ------------------------------------------------------------------
+        const pillarH = 1.48;
+        const pillarR = 0.16;
+        const post = registerMesh(new THREE.Mesh(new THREE.CylinderGeometry(pillarR, pillarR * 1.08, pillarH, 18), gingerbreadMat));
+        post.position.y = pillarH / 2;
+
+        const baseCap = registerMesh(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.42), darkGingerbreadMat));
+        baseCap.position.y = 0.05;
+
+        const topCap = registerMesh(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.42), darkGingerbreadMat));
+        topCap.position.y = pillarH - 0.05;
+
+        group.userData = { id: pieceId, kind: 'pillar', width: 0.42, height: pillarH, depth: 0.42, raycastTargets };
+      }
+
+      return group;
+    }
+
+    // ============================================================================
+    // GAME STATE & CAMERA CONTROLLER
+    // ============================================================================
+    const STATE = {
+      selectedDecoration: null,
+      phase: 'BUILD', // 'BUILD' | 'DECORATE' | 'SHOWCASE'
+      pieceIndex: 0,
+      stackedPieces: [],
+      alignmentScores: [],
+      activePiece: null,
+      settlingPiece: null,
+      settleTargetY: 0,
+      customObjectType: 'wall',
+      pieceScale: { x: 1, y: 1, z: 1 },
+      camTheta: 0.48,
+      camPhi: 1.06,
+      camRadius: 8.2,
+      targetTheta: 0.48,
+      targetPhi: 1.06,
+      targetRadius: 9.2,
+      targetLookY: 1.35,
+      currentLookY: 1.35,
+
+      // Pointer & Drag State
+      isPointerDown: false,
+      isDraggingPiece: false,
+      isOrbitDragging: false,
+      forceOrbitMode: false,
+      dragOffset: new THREE.Vector3(),
+      lastPointer: { x: 0, y: 0 },
+
+      // Decorating Studio State
+      toolMode: 'icing', // 'icing' | 'candy'
+      icingColor: '#ffffff',
+      icingRadius: 0.08,
+      selectedCandy: 'peppermint',
+      gumdropColorIndex: 0,
+      decorations: [],
+      currentStrokePoints: [],
+      currentStrokeGroup: null,
+      currentIcingMat: null
+    };
+
+    const GUMDROP_PALETTE = [0xef4444, 0x10b981, 0xf59e0b, 0xec4899, 0x3b82f6];
+
+    // Raycaster & Horizontal Placement Plane
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const placementDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.45);
+    const dragIntersectPoint = new THREE.Vector3();
+
+    const nozzlePreview = new THREE.Mesh(
+      new THREE.SphereGeometry(0.08, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })
+    );
+    nozzlePreview.visible = false;
+    scene.add(nozzlePreview);
+
+    // 3D Particle System (Snow + Gingerbread Crumbs)
+    const snowCount = 550;
+    const snowGeo = new THREE.BufferGeometry();
+    const snowPositions = new Float32Array(snowCount * 3);
+    const snowSpeeds = new Float32Array(snowCount);
+    for (let i = 0; i < snowCount; i++) {
+      snowPositions[i * 3] = (Math.random() - 0.5) * 28;
+      snowPositions[i * 3 + 1] = Math.random() * 14;
+      snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 28;
+      snowSpeeds[i] = 0.6 + Math.random() * 1.1;
+    }
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+    const snowPoints = new THREE.Points(
+      snowGeo,
+      new THREE.PointsMaterial({ color: 0xffffff, size: 0.11, transparent: true, opacity: 0.85 })
+    );
+    scene.add(snowPoints);
+
+    const crumbParticles = [];
+    const crumbGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
+
+    function spawnCrumbBurst(x, y, z, width, depth) {
+      for (let i = 0; i < 32; i++) {
+        const mat = new THREE.MeshStandardMaterial({
+          color: Math.random() > 0.35 ? 0xb45309 : 0xfef3c7,
+          roughness: 0.9
+        });
+        const mesh = new THREE.Mesh(crumbGeo, mat);
+        mesh.position.set(
+          x + (Math.random() - 0.5) * width,
+          y + 0.04,
+          z + (Math.random() - 0.5) * depth
+        );
+        scene.add(mesh);
+        crumbParticles.push({
+          mesh,
+          vx: (Math.random() - 0.5) * 2.8,
+          vy: 1.2 + Math.random() * 2.2,
+          vz: (Math.random() - 0.5) * 2.8,
+          life: 1.0
+        });
+      }
+    }
+
+    // ============================================================================
+    // BUILD PHASE LOGIC: 3D PLACEMENT & ROTATION OF WALLS & ROOF
+    // ============================================================================
+    function syncPieceSelectionUI(kind) {
+      STATE.customObjectType = kind;
+      defaultObjectSelect.value = kind;
+      pieceIconBtns.forEach((btn) => {
+        btn.classList.toggle('selected-piece', btn.dataset.pieceKind === kind);
+      });
+    }
+
+    function resetGame() {
+      if (placementIndicator) { turntableGroup.remove(placementIndicator); placementIndicator = null; }
+      STATE.stackedPieces.forEach((p) => turntableGroup.remove(p));
+      STATE.stackedPieces = [];
+      if (STATE.activePiece) {
+        turntableGroup.remove(STATE.activePiece);
+        STATE.activePiece = null;
+      }
+      STATE.decorations.forEach((d) => turntableGroup.remove(d.group));
+      STATE.decorations = [];
+      STATE.currentStrokeGroup = null;
+      STATE.currentStrokePoints = [];
+
+      STATE.phase = 'BUILD';
+      STATE.pieceIndex = 0;
+      STATE.alignmentScores = [];
+      STATE.settlingPiece = null;
+      STATE.forceOrbitMode = false;
+      syncPieceSelectionUI('wall');
+      STATE.pieceScale = { x: 1, y: 1, z: 1 };
+      updateScaleLabels();
+      STATE.targetPhi = 1.06;
+      STATE.targetRadius = 9.2;
+      STATE.targetLookY = 1.35;
+
+      windowPaneMat.color.setHex(0x1e293b);
+      windowPaneMat.emissive.setHex(0x0f172a);
+      windowPaneMat.emissiveIntensity = 0.2;
+      interiorGlowLight.intensity = 0.2;
+
+      canvas.classList.remove('decorating', 'placing-drag');
+      sidePieceRail.classList.remove('hidden');
+      buildDock.classList.remove('hidden');
+      orbitBar.classList.add('hidden');
+      studioDock.classList.add('hidden');
+      showcaseLayer.classList.add('hidden');
+      nozzlePreview.visible = false;
+
+      updateHUD();
+      spawnNextPiece();
+    }
+
+    let placementIndicator = null;
+
+    function createPlacementIndicator(piece) {
+      if (placementIndicator) {
+        turntableGroup.remove(placementIndicator);
+        placementIndicator.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) obj.material.dispose();
+        });
+      }
+
+      // Build a top-down silhouette from the actual mesh vertices. This gives
+      // walls a long, thin footprint, pillars a square, and roofs their full outline.
+      piece.updateMatrixWorld(true);
+      const footprintPoints = [];
+      piece.userData.raycastTargets.forEach((mesh) => {
+        mesh.updateMatrix();
+        const position = mesh.geometry.attributes.position;
+        for (let i = 0; i < position.count; i++) {
+          const v = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrix);
+          footprintPoints.push({ x: v.x, y: -v.z });
+        }
+      });
+
+      const sorted = footprintPoints.sort((a, b) => a.x - b.x || a.y - b.y);
+      const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+      const lower = [];
+      for (const point of sorted) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) lower.pop();
+        lower.push(point);
+      }
+      const upper = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const point = sorted[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) upper.pop();
+        upper.push(point);
+      }
+      lower.pop(); upper.pop();
+      const hull = lower.concat(upper);
+
+      const shape = new THREE.Shape();
+      if (hull.length) {
+        shape.moveTo(hull[0].x, hull[0].y);
+        for (let i = 1; i < hull.length; i++) shape.lineTo(hull[i].x, hull[i].y);
+        shape.closePath();
+      } else {
+        shape.moveTo(-0.2, -0.2); shape.lineTo(0.2, -0.2); shape.lineTo(0.2, 0.2); shape.lineTo(-0.2, 0.2); shape.closePath();
+      }
+
+      const footprintGeometry = new THREE.ShapeGeometry(shape);
+      footprintGeometry.rotateX(-Math.PI / 2);
+      placementIndicator = new THREE.Group();
+      const fill = new THREE.Mesh(
+        footprintGeometry,
+        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+      );
+      fill.position.y = 0.018;
+      placementIndicator.add(fill);
+      const outline = new THREE.LineSegments(
+        new THREE.EdgesGeometry(footprintGeometry),
+        new THREE.LineBasicMaterial({ color: 0x6ee7b7, transparent: true, opacity: 1 })
+      );
+      outline.position.y = 0.022;
+      placementIndicator.add(outline);
+      placementIndicator.position.set(piece.position.x, piece.userData.spec.idealPos.y + 0.015, piece.position.z);
+      placementIndicator.rotation.y = piece.rotation.y;
+      placementIndicator.scale.copy(piece.scale);
+      turntableGroup.add(placementIndicator);
+    }
+
+    function spawnNextPiece() {
+      // Building is intentionally unlimited; repeat the placement pattern after the starter set.
+
+      const baseSpec = PIECE_SPECS[STATE.pieceIndex % PIECE_SPECS.length];
+      const spec = { ...baseSpec, id: STATE.pieceIndex, idealPos: baseSpec.idealPos.clone() };
+      const chosenKind = STATE.customObjectType || 'wall';
+      const piece = buildPlainGingerbreadPiece(spec.id, chosenKind);
+
+      // Default angles are exact multiples of 15° (DEG15) so 15° and 90° turns always align cleanly
+      const startOffsets = [
+        { x: -0.45, z: 1.35, rot: DEG15 * 2 },
+        { x: -1.45, z: 0.35, rot: DEG15 * 4 },
+        { x: 1.45, z: -0.35, rot: -DEG15 * 6 },
+        { x: 0.45, z: -1.35, rot: DEG90 * 2 },
+        { x: 0.35, z: 0.35, rot: DEG15 * 3 }
+      ];
+      const st = startOffsets[STATE.pieceIndex % startOffsets.length];
+      piece.position.set(st.x, spec.hoverY, st.z);
+      piece.rotation.y = st.rot;
+      piece.scale.set(STATE.pieceScale.x, STATE.pieceScale.y, STATE.pieceScale.z);
+      piece.userData.spec = spec;
+
+      STATE.activePiece = piece;
+      placementDragPlane.constant = -spec.hoverY;
+      turntableGroup.add(piece);
+      createPlacementIndicator(piece);
+
+      const camHints = [0.35, -1.25, 1.25, 2.85, 0.55];
+      STATE.targetTheta = camHints[STATE.pieceIndex % camHints.length];
+      updateHUD();
+    }
+
+    function updateScaleLabels() {
+      scaleXVal.textContent = `${STATE.pieceScale.x.toFixed(2)}x`;
+      scaleYVal.textContent = `${STATE.pieceScale.y.toFixed(2)}x`;
+      scaleZVal.textContent = `${STATE.pieceScale.z.toFixed(2)}x`;
+    }
+
+    function adjustPieceScale(axis, delta) {
+      if (STATE.phase !== 'BUILD' || !STATE.activePiece || STATE.settlingPiece) return;
+      const nextVal = Math.max(0.4, Math.min(2.2, +(STATE.pieceScale[axis] + delta).toFixed(2)));
+      STATE.pieceScale[axis] = nextVal;
+      STATE.activePiece.scale[axis] = nextVal;
+      updateScaleLabels();
+      audio.playRotateClick();
+    }
+
+    function resetPieceScale() {
+      if (STATE.phase !== 'BUILD' || !STATE.activePiece || STATE.settlingPiece) return;
+      STATE.pieceScale = { x: 1, y: 1, z: 1 };
+      STATE.activePiece.scale.set(1, 1, 1);
+      updateScaleLabels();
+      audio.playRotateClick();
+      showCallout('⚖️ Scale Reset (1.00x)');
+    }
+
+    function moveActivePiece(dx, dz) {
+      if (STATE.phase !== 'BUILD' || !STATE.activePiece || STATE.settlingPiece) return;
+      const p = STATE.activePiece;
+      p.position.x = Math.max(-3.0, Math.min(3.0, p.position.x + dx));
+      p.position.z = Math.max(-3.0, Math.min(3.0, p.position.z + dz));
+    }
+
+    function rotateActivePiece(deltaRad) {
+      if (STATE.phase !== 'BUILD' || !STATE.activePiece || STATE.settlingPiece) return;
+      // Quantize to exact 15° steps so rotations always line up with 15° and 90° turns
+      const rawAngle = STATE.activePiece.rotation.y + deltaRad;
+      STATE.activePiece.rotation.y = Math.round(rawAngle / DEG15) * DEG15;
+      if (placementIndicator) placementIndicator.rotation.y = STATE.activePiece.rotation.y;
+      audio.playRotateClick();
+    }
+
+    function confirmPlacePiece() {
+      if (STATE.phase !== 'BUILD' || !STATE.activePiece || STATE.settlingPiece) return;
+      const piece = STATE.activePiece;
+      const spec = piece.userData.spec;
+
+      const posErr = Math.hypot(piece.position.x - spec.idealPos.x, piece.position.z - spec.idealPos.z);
+      const accuracy = Math.max(70, Math.round(100 - posErr * 28));
+      STATE.alignmentScores.push(accuracy);
+
+      STATE.settlingPiece = piece;
+      if (placementIndicator) placementIndicator.visible = false;
+      STATE.settleTargetY = spec.idealPos.y;
+      STATE.activePiece = null;
+      audio.playDropWhoosh();
+    }
+
+    function finishSettlingPiece(piece) {
+      const spec = piece.userData.spec;
+      piece.position.y = spec.idealPos.y;
+      piece.userData.bounceOffset = -0.07;
+      piece.userData.bounceVel = 0.022;
+
+      STATE.stackedPieces.push(piece);
+      if (placementIndicator) { turntableGroup.remove(placementIndicator); placementIndicator = null; }
+      STATE.settlingPiece = null;
+      STATE.pieceIndex++;
+
+      spawnCrumbBurst(piece.position.x, spec.idealPos.y, piece.position.z, piece.userData.width, piece.userData.depth);
+      audio.playLandThud(95);
+      showCallout(`🧱 ${spec.name} Placed!`);
+      updateHUD();
+
+      spawnNextPiece();
+    }
+
+    function undoLastBuildPiece() {
+      if (STATE.phase !== 'BUILD' || STATE.settlingPiece) return;
+      if (STATE.stackedPieces.length === 0) return;
+
+      if (STATE.activePiece) {
+        turntableGroup.remove(STATE.activePiece);
+        STATE.activePiece = null;
+      }
+
+      const lastPlaced = STATE.stackedPieces.pop();
+      turntableGroup.remove(lastPlaced);
+      STATE.alignmentScores.pop();
+      STATE.pieceIndex = Math.max(0, STATE.pieceIndex - 1);
+
+      audio.playDropWhoosh();
+      updateHUD();
+      spawnNextPiece();
+    }
+
+    function showCallout(text) {
+      floatingCallout.textContent = text;
+      floatingCallout.classList.add('show');
+      clearTimeout(floatingCallout._timer);
+      floatingCallout._timer = setTimeout(() => {
+        floatingCallout.classList.remove('show');
+      }, 1150);
+    }
+
+    function updateHUD() {
+      const total = PIECE_SPECS.length;
+      const placed = STATE.stackedPieces.length;
+      scoreText.textContent = `${placed} placed`;
+
+      for (let i = 0; i < stepDots.length; i++) {
+        stepDots[i].classList.toggle('done', i < placed);
+      }
+
+      if (STATE.phase === 'BUILD') {
+        const idx = STATE.pieceIndex + 1;
+        const typeNames = {
+          wall: 'Plain Wall',
+          gable_wall: 'Plain Gable Wall',
+          triangle: 'Gable Triangle',
+          roof: 'Plain Roof',
+          pillar: 'Plain Pillar'
+        };
+        const activeName = typeNames[STATE.customObjectType] || 'Plain Wall';
+        pieceLabel.textContent = `Piece ${idx}`;
+        phaseSubtitle.textContent = `Step ${idx}: Move, rotate & scale (${activeName})`;
+      } else if (STATE.phase === 'DECORATE') {
+        pieceLabel.textContent = `${total}/${total} Built!`;
+        phaseSubtitle.textContent = 'Decorating Mode: Pipe 3D icing or place candies on the house!';
+      } else {
+        phaseSubtitle.textContent = 'Cozy Christmas Eve 3D Showcase!';
+      }
+    }
+
+    // ============================================================================
+    // PHASE 2 & 3 TRANSITIONS
+    // ============================================================================
+    function enterDecoratePhase() {
+      STATE.phase = 'DECORATE';
+      STATE.targetRadius = 6.8;
+      STATE.targetPhi = 1.14;
+      STATE.targetLookY = 1.45;
+
+      canvas.classList.add('decorating');
+      sidePieceRail.classList.add('hidden');
+      buildDock.classList.add('hidden');
+      orbitBar.classList.remove('hidden');
+      studioDock.classList.remove('hidden');
+      showcaseLayer.classList.add('hidden');
+      updateHUD();
+    }
+
+    function enterShowcasePhase() {
+      STATE.phase = 'SHOWCASE';
+      STATE.forceOrbitMode = false;
+      nozzlePreview.visible = false;
+      STATE.targetRadius = 7.4;
+      STATE.targetPhi = 1.15;
+      STATE.targetLookY = 1.5;
+
+      windowPaneMat.color.setHex(0xfef08a);
+      windowPaneMat.emissive.setHex(0xf59e0b);
+      windowPaneMat.emissiveIntensity = 1.45;
+      interiorGlowLight.intensity = 1.65;
+
+      canvas.classList.remove('decorating', 'placing-drag');
+      sidePieceRail.classList.add('hidden');
+      orbitBar.classList.add('hidden');
+      studioDock.classList.add('hidden');
+      showcaseLayer.classList.remove('hidden');
+
+      const avg = Math.round(
+        STATE.alignmentScores.reduce((a, b) => a + b, 0) / Math.max(1, STATE.alignmentScores.length)
+      );
+      const count = STATE.decorations.length;
+      const rank =
+        count >= 8 ? 'Grand Master 3D Confectioner' :
+        count >= 4 ? 'North Pole Pastry Architect' : 'Cozy Holiday Builder';
+
+      showcaseRatingText.textContent = `Architecture: ${avg}% • Decorations: ${count} • ${rank}`;
+      updateHUD();
+      audio.playJingleFanfare();
+    }
+
+    // ============================================================================
+    // 3D RAYCASTING: PIECE DRAGGING & ICING TUBE EXTRUSION
+    // ============================================================================
+    function updatePointerNDC(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+    }
+
+    function getAllHouseRaycastMeshes() {
+      const meshes = [];
+      STATE.stackedPieces.forEach((p) => {
+        if (p.userData && p.userData.raycastTargets) {
+          meshes.push(...p.userData.raycastTargets);
+        }
+      });
+      return meshes;
+    }
+
+    function raycastHouse(clientX, clientY) {
+      updatePointerNDC(clientX, clientY);
+      const targets = getAllHouseRaycastMeshes();
+      const hits = raycaster.intersectObjects(targets, false);
+      return hits.length > 0 ? hits[0] : null;
+    }
+
+    // Convert world hit point + face normal into turntableGroup's local space
+    function hitToTurntableLocal(hit) {
+      const worldNormal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+      const offsetWorldPos = hit.point.clone().addScaledVector(worldNormal, STATE.icingRadius * 0.45);
+      const localPos = turntableGroup.worldToLocal(offsetWorldPos);
+
+      // Transform normal into turntable local rotation
+      const invQuat = turntableGroup.quaternion.clone().invert();
+      const localNormal = worldNormal.clone().applyQuaternion(invQuat).normalize();
+      return { localPos, localNormal };
+    }
+
+    function addIcingPoint(hit) {
+      const { localPos } = hitToTurntableLocal(hit);
+      const pts = STATE.currentStrokePoints;
+
+      if (pts.length > 0) {
+        const last = pts[pts.length - 1];
+        if (last.distanceTo(localPos) < 0.035) return;
+      }
+
+      pts.push(localPos.clone());
+      audio.playPipeSquish();
+
+      // Add glossy icing bead at vertex for smooth rounded caps & joints
+      const bead = new THREE.Mesh(
+        new THREE.SphereGeometry(STATE.icingRadius, 12, 12),
+        STATE.currentIcingMat
+      );
+      bead.position.copy(localPos);
+      bead.castShadow = true;
+      bead.receiveShadow = true;
+      STATE.currentStrokeGroup.add(bead);
+
+      // Connect previous point with a smooth 3D cylindrical tube segment
+      if (pts.length >= 2) {
+        const p1 = pts[pts.length - 2];
+        const p2 = pts[pts.length - 1];
+        const dir = new THREE.Vector3().subVectors(p2, p1);
+        const len = dir.length();
+        if (len > 0.001) {
+          const cyl = new THREE.Mesh(
+            new THREE.CylinderGeometry(STATE.icingRadius, STATE.icingRadius, len, 12),
+            STATE.currentIcingMat
+          );
+          cyl.position.copy(p1).addScaledVector(dir, 0.5);
+          cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+          cyl.castShadow = true;
+          cyl.receiveShadow = true;
+          STATE.currentStrokeGroup.add(cyl);
+        }
+      }
+    }
+
+    function create3DCandyMesh(kind) {
+      const group = new THREE.Group();
+
+      if (kind === 'peppermint') {
+        const disc = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.15, 0.15, 0.055, 24),
+          new THREE.MeshStandardMaterial({ map: peppermintTex, roughness: 0.25, metalness: 0.05 })
+        );
+        disc.castShadow = true;
+        group.add(disc);
+
+      } else if (kind === 'gumdrop') {
+        const color = GUMDROP_PALETTE[STATE.gumdropColorIndex % GUMDROP_PALETTE.length];
+        STATE.gumdropColorIndex++;
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.13, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.65),
+          new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05 })
+        );
+        dome.position.y = -0.02;
+        dome.castShadow = true;
+        group.add(dome);
+
+      } else if (kind === 'candycane') {
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, -0.16, 0),
+          new THREE.Vector3(0, 0.08, 0),
+          new THREE.Vector3(-0.05, 0.17, 0),
+          new THREE.Vector3(-0.13, 0.13, 0)
+        ]);
+        const caneMesh = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 20, 0.036, 10, false),
+          new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.25 })
+        );
+        caneMesh.castShadow = true;
+        group.add(caneMesh);
+
+        // White sugar bands along candy cane
+        [0.15, 0.45, 0.75].forEach((t) => {
+          const pt = curve.getPoint(t);
+          const band = new THREE.Mesh(
+            new THREE.SphereGeometry(0.04, 10, 10),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 })
+          );
+          band.position.copy(pt);
+          group.add(band);
+        });
+
+      } else if (kind === 'button') {
+        const btn = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.13, 0.14, 0.05, 20),
+          new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.35 })
+        );
+        btn.castShadow = true;
+        group.add(btn);
+
+        const dotMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
+        [[-0.04, -0.04], [0.04, -0.04], [-0.04, 0.04], [0.04, 0.04]].forEach(([dx, dz]) => {
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), dotMat);
+          dot.position.set(dx, 0.028, dz);
+          group.add(dot);
+        });
+
+      } else if (kind === 'star') {
+        const starShape = new THREE.Shape();
+        const spikes = 5, outer = 0.17, inner = 0.075;
+        for (let i = 0; i < spikes * 2; i++) {
+          const r = i % 2 === 0 ? outer : inner;
+          const a = (i * Math.PI) / spikes - Math.PI / 2;
+          const sx = Math.cos(a) * r;
+          const sy = Math.sin(a) * r;
+          if (i === 0) starShape.moveTo(sx, sy);
+          else starShape.lineTo(sx, sy);
+        }
+        starShape.closePath();
+
+        const starGeo = new THREE.ExtrudeGeometry(starShape, {
+          depth: 0.05,
+          bevelEnabled: true,
+          bevelThickness: 0.015,
+          bevelSize: 0.015,
+          bevelSegments: 2
+        });
+        starGeo.rotateX(Math.PI / 2);
+        const starMesh = new THREE.Mesh(
+          starGeo,
+          new THREE.MeshStandardMaterial({
+            color: 0xfbbf24,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 0.45,
+            roughness: 0.25
+          })
+        );
+        starMesh.castShadow = true;
+        group.add(starMesh);
+      }
+
+      return group;
+    }
+
+    function placeCandyOnHit(hit) {
+      const worldNormal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+      const localPos = turntableGroup.worldToLocal(hit.point.clone().addScaledVector(worldNormal, 0.02));
+      const invQuat = turntableGroup.quaternion.clone().invert();
+      const localNormal = worldNormal.clone().applyQuaternion(invQuat).normalize();
+
+      const candyGroup = create3DCandyMesh(STATE.selectedCandy);
+      candyGroup.position.copy(localPos);
+
+      // Orient candy's local +Y axis to point outward along the 3D surface normal
+      candyGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), localNormal);
+      candyGroup.rotateY(Math.random() * Math.PI * 2);
+
+      turntableGroup.add(candyGroup);
+      STATE.decorations.push({ type: 'candy', group: candyGroup });
+      STATE.selectedDecoration = candyGroup;
+      audio.playCandyPop();
+    }
+
+    // ============================================================================
+    // POINTER & KEYBOARD INPUT HANDLING
+    // ============================================================================
+    function getPointerXY(e) {
+      if (e.touches && e.touches.length > 0) {
+        return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+      if (e.changedTouches && e.changedTouches.length > 0) {
+        return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+      }
+      return { x: e.clientX, y: e.clientY };
+    }
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    function handlePointerDown(e) {
+      if (e.target !== canvas) return;
+      audio.init();
+
+      const pos = getPointerXY(e);
+      STATE.isPointerDown = true;
+      STATE.lastPointer = pos;
+
+      const isSecondaryOrbit =
+        e.button === 2 ||
+        e.shiftKey ||
+        (e.touches && e.touches.length >= 2);
+
+      // PHASE 1: 3D Dragging or Camera Orbiting
+      if (STATE.phase === 'BUILD') {
+        if (isSecondaryOrbit || !STATE.activePiece || STATE.settlingPiece) {
+          STATE.isOrbitDragging = true;
+          return;
+        }
+
+        updatePointerNDC(pos.x, pos.y);
+        const activeHits = raycaster.intersectObjects(STATE.activePiece.userData.raycastTargets, false);
+        if (activeHits.length > 0) {
+          STATE.isDraggingPiece = true;
+          canvas.classList.add('placing-drag');
+          if (raycaster.ray.intersectPlane(placementDragPlane, dragIntersectPoint)) {
+            const localHit = turntableGroup.worldToLocal(dragIntersectPoint.clone());
+            STATE.dragOffset.subVectors(STATE.activePiece.position, localHit);
+          }
+        } else {
+          // Clicking outside the active piece orbits the camera smoothly
+          STATE.isOrbitDragging = true;
+        }
+        return;
+      }
+
+      // PHASE 2 & 3: Decorating or Showcase Orbit
+      const wantsOrbit =
+        STATE.phase === 'SHOWCASE' ||
+        STATE.forceOrbitMode ||
+        isSecondaryOrbit;
+
+      if (wantsOrbit) {
+        STATE.isOrbitDragging = true;
+        return;
+      }
+
+      if (STATE.phase === 'DECORATE') {
+        const hit = raycastHouse(pos.x, pos.y);
+        if (!hit) {
+          STATE.isOrbitDragging = true;
+          return;
+        }
+
+        if (STATE.toolMode === 'icing') {
+          STATE.currentIcingMat = new THREE.MeshStandardMaterial({
+            color: new THREE.Color(STATE.icingColor),
+            roughness: 0.32,
+            metalness: 0.04
+          });
+          STATE.currentStrokeGroup = new THREE.Group();
+          STATE.currentStrokePoints = [];
+          turntableGroup.add(STATE.currentStrokeGroup);
+          STATE.decorations.push({ type: 'icing', group: STATE.currentStrokeGroup });
+          addIcingPoint(hit);
+        } else {
+          placeCandyOnHit(hit);
+        }
+      }
+    }
+
+    function handlePointerMove(e) {
+      const pos = getPointerXY(e);
+      const dx = pos.x - STATE.lastPointer.x;
+      const dy = pos.y - STATE.lastPointer.y;
+      STATE.lastPointer = pos;
+
+      if (STATE.isPointerDown && STATE.isDraggingPiece && STATE.activePiece && STATE.phase === 'BUILD') {
+        updatePointerNDC(pos.x, pos.y);
+        if (raycaster.ray.intersectPlane(placementDragPlane, dragIntersectPoint)) {
+          const localPt = turntableGroup.worldToLocal(dragIntersectPoint.clone());
+          STATE.activePiece.position.x = Math.max(-3.0, Math.min(3.0, localPt.x + STATE.dragOffset.x));
+          STATE.activePiece.position.z = Math.max(-3.0, Math.min(3.0, localPt.z + STATE.dragOffset.z));
+        }
+        return;
+      }
+
+      if (STATE.isPointerDown && STATE.isOrbitDragging) {
+        STATE.targetTheta -= dx * 0.0085;
+        STATE.targetPhi = Math.max(0.35, Math.min(1.42, STATE.targetPhi - dy * 0.0065));
+        return;
+      }
+
+      if (STATE.phase === 'DECORATE' && !STATE.forceOrbitMode) {
+        const hit = raycastHouse(pos.x, pos.y);
+        if (hit) {
+          nozzlePreview.visible = true;
+          nozzlePreview.position.copy(hit.point);
+          nozzlePreview.scale.setScalar(STATE.toolMode === 'icing' ? STATE.icingRadius / 0.08 : 1.1);
+          nozzlePreview.material.color.set(STATE.toolMode === 'icing' ? STATE.icingColor : '#fef08a');
+        } else {
+          nozzlePreview.visible = false;
+        }
+
+        if (STATE.isPointerDown && STATE.toolMode === 'icing' && STATE.currentStrokeGroup && hit) {
+          addIcingPoint(hit);
+        }
+      } else {
+        nozzlePreview.visible = false;
+      }
+    }
+
+    function handlePointerUp() {
+      STATE.isPointerDown = false;
+      STATE.isDraggingPiece = false;
+      STATE.isOrbitDragging = false;
+      STATE.currentStrokeGroup = null;
+      STATE.currentStrokePoints = [];
+      canvas.classList.remove('placing-drag');
+    }
+
+    canvas.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('mouseup', handlePointerUp);
+
+    canvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      handlePointerDown(e);
+    }, { passive: false });
+    window.addEventListener('touchmove', (e) => {
+      handlePointerMove(e);
+    }, { passive: false });
+    window.addEventListener('touchend', handlePointerUp);
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (STATE.phase === 'BUILD' && e.shiftKey && STATE.activePiece) {
+        rotateActivePiece(e.deltaY > 0 ? DEG15 : -DEG15);
+        return;
+      }
+      STATE.targetRadius = Math.max(6.0, Math.min(15.0, STATE.targetRadius + e.deltaY * 0.004));
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (STATE.phase === 'BUILD') {
+        const step = 0.12;
+        if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          confirmPlacePiece();
+        } else if (e.code === 'KeyQ') {
+          rotateActivePiece(DEG15);
+        } else if (e.code === 'KeyE') {
+          rotateActivePiece(-DEG15);
+        } else if (e.code === 'KeyR') {
+          rotateActivePiece(-DEG90);
+        } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          moveActivePiece(-step, 0);
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          moveActivePiece(step, 0);
+        } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+          moveActivePiece(0, -step);
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          moveActivePiece(0, step);
+        }
+      } else if (STATE.phase === 'DECORATE') {
+        if (e.code === 'ArrowLeft') STATE.targetTheta += 0.18;
+        if (e.code === 'ArrowRight') STATE.targetTheta -= 0.18;
+      }
+    });
+
+    // ============================================================================
+    // UI CONTROLS & BUTTON BINDINGS
+    // ============================================================================
+    function applyPieceKindSelection(newKind) {
+      syncPieceSelectionUI(newKind);
+      if (STATE.phase === 'BUILD' && STATE.activePiece && !STATE.settlingPiece) {
+        const prevPos = STATE.activePiece.position.clone();
+        const prevRot = STATE.activePiece.rotation.y;
+        turntableGroup.remove(STATE.activePiece);
+        STATE.activePiece = null;
+        spawnNextPiece();
+        if (STATE.activePiece) {
+          STATE.activePiece.position.copy(prevPos);
+          STATE.activePiece.rotation.y = prevRot;
+        }
+        audio.playRotateClick();
+      }
+    }
+
+    pieceIconBtns.forEach((btn) => {
+      btn.addEventListener('click', () => applyPieceKindSelection(btn.dataset.pieceKind));
+    });
+
+    defaultObjectSelect.addEventListener('change', () => {
+      applyPieceKindSelection(defaultObjectSelect.value);
+    });
+
+    scaleXMinusBtn.addEventListener('click', () => adjustPieceScale('x', -0.1));
+    scaleXPlusBtn.addEventListener('click', () => adjustPieceScale('x', 0.1));
+    scaleYMinusBtn.addEventListener('click', () => adjustPieceScale('y', -0.1));
+    scaleYPlusBtn.addEventListener('click', () => adjustPieceScale('y', 0.1));
+    scaleZMinusBtn.addEventListener('click', () => adjustPieceScale('z', -0.1));
+    scaleZPlusBtn.addEventListener('click', () => adjustPieceScale('z', 0.1));
+    resetScaleBtn.addEventListener('click', () => resetPieceScale());
+
+    rotLeft90Btn.addEventListener('click', () => rotateActivePiece(DEG90));
+    rotLeft15Btn.addEventListener('click', () => rotateActivePiece(DEG15));
+    rotRight15Btn.addEventListener('click', () => rotateActivePiece(-DEG15));
+    rotRight90Btn.addEventListener('click', () => rotateActivePiece(-DEG90));
+
+    nudgeLeftBtn.addEventListener('click', () => moveActivePiece(-0.14, 0));
+    nudgeRightBtn.addEventListener('click', () => moveActivePiece(0.14, 0));
+    nudgeUpBtn.addEventListener('click', () => moveActivePiece(0, -0.14));
+    nudgeDownBtn.addEventListener('click', () => moveActivePiece(0, 0.14));
+    undoBuildBtn.addEventListener('click', () => undoLastBuildPiece());
+    placePieceBtn.addEventListener('click', () => confirmPlacePiece());
+    switchDecorateBtn.addEventListener('click', () => enterDecoratePhase());
+
+    retryBuildBtn.addEventListener('click', () => resetGame());
+    [candyRotX, candyRotY, candyRotZ].forEach((btn, i) => btn.addEventListener('click', () => {
+      if (!STATE.selectedDecoration) { showCallout('Select/place a candy first'); return; }
+      const axis = ['x','z','y'][i]; STATE.selectedDecoration.rotation[axis] += Math.PI / 12;
+    }));
+
+    soundToggleBtn.addEventListener('click', () => {
+      const muted = audio.toggleMute();
+      soundToggleBtn.textContent = muted ? '🔇' : '🔊';
+    });
+
+    orbitLeftBtn.addEventListener('click', () => {
+      STATE.targetTheta += Math.PI / 4;
+    });
+
+    orbitRightBtn.addEventListener('click', () => {
+      STATE.targetTheta -= Math.PI / 4;
+    });
+
+    toggleOrbitModeBtn.addEventListener('click', () => {
+      STATE.forceOrbitMode = !STATE.forceOrbitMode;
+      toggleOrbitModeBtn.classList.toggle('orbit-active', STATE.forceOrbitMode);
+      nozzlePreview.visible = false;
+    });
+
+    modeIcingBtn.addEventListener('click', () => {
+      STATE.toolMode = 'icing';
+      STATE.forceOrbitMode = false;
+      toggleOrbitModeBtn.classList.remove('orbit-active');
+      canvas.classList.remove('orbiting');
+      modeIcingBtn.classList.add('selected');
+      modeCandyBtn.classList.remove('selected');
+      icingControls.classList.remove('hidden');
+      candyControls.classList.add('hidden');
+    });
+
+    modeCandyBtn.addEventListener('click', () => {
+      STATE.toolMode = 'candy';
+      STATE.forceOrbitMode = false;
+      toggleOrbitModeBtn.classList.remove('orbit-active');
+      canvas.classList.remove('orbiting');
+      modeCandyBtn.classList.add('selected');
+      modeIcingBtn.classList.remove('selected');
+      candyControls.classList.remove('hidden');
+      icingControls.classList.add('hidden');
+    });
+
+    document.querySelectorAll('.swatch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.swatch-btn').forEach((b) => b.classList.remove('active-tool'));
+        btn.classList.add('active-tool');
+        STATE.icingColor = btn.dataset.color;
+      });
+    });
+
+    document.querySelectorAll('.nozzle-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nozzle-btn').forEach((b) => b.classList.remove('active-tool'));
+        btn.classList.add('active-tool');
+        STATE.icingRadius = parseFloat(btn.dataset.size);
+      });
+    });
+
+    document.querySelectorAll('.candy-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.candy-btn').forEach((b) => b.classList.remove('active-tool'));
+        btn.classList.add('active-tool');
+        STATE.selectedCandy = btn.dataset.candy;
+      });
+    });
+
+    undoBtn.addEventListener('click', () => {
+      if (STATE.decorations.length > 0) {
+        const last = STATE.decorations.pop();
+        turntableGroup.remove(last.group);
+        audio.playDropWhoosh();
+      }
+    });
+
+    clearBtn.addEventListener('click', () => {
+      STATE.decorations.forEach((d) => turntableGroup.remove(d.group));
+      STATE.decorations = [];
+      audio.playDropWhoosh();
+    });
+
+    finishBtn.addEventListener('click', () => enterShowcasePhase());
+
+    editMoreBtn.addEventListener('click', () => {
+      windowPaneMat.color.setHex(0x1e293b);
+      windowPaneMat.emissive.setHex(0x0f172a);
+      windowPaneMat.emissiveIntensity = 0.2;
+      interiorGlowLight.intensity = 0.2;
+      enterDecoratePhase();
+    });
+
+    buildAnotherBtn.addEventListener('click', () => resetGame());
+
+    snapshotBtn.addEventListener('click', () => {
+      renderer.render(scene, camera);
+      try {
+        const link = document.createElement('a');
+        link.download = 'gingerbread-house-3d.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        toastMsg.classList.add('show');
+        setTimeout(() => toastMsg.classList.remove('show'), 2400);
+      } catch (err) {
+        console.warn('Snapshot unavailable:', err);
+      }
+    });
+
+    // ============================================================================
+    // ANIMATION & RENDER LOOP
+    // ============================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+
+      // 1. Gentle Hover Float for Active Piece & Smooth Settle Down on Placement
+      if (STATE.phase === 'BUILD') {
+        if (STATE.activePiece && !STATE.isDraggingPiece) {
+          const spec = STATE.activePiece.userData.spec;
+          STATE.activePiece.position.y = spec.hoverY + Math.sin(clock.elapsedTime * 3.2) * 0.035;
+        }
+        if (STATE.settlingPiece) {
+          STATE.settlingPiece.position.y -= 6.5 * dt;
+          if (STATE.settlingPiece.position.y <= STATE.settleTargetY) {
+            finishSettlingPiece(STATE.settlingPiece);
+          }
+        }
+      }
+
+      // 2. Landing Bounce Spring on Stacked Pieces
+      STATE.stackedPieces.forEach((p) => {
+        if (Math.abs(p.userData.bounceOffset) > 0.001 || Math.abs(p.userData.bounceVel) > 0.001) {
+          p.userData.bounceOffset += p.userData.bounceVel;
+          p.userData.bounceVel += -p.userData.bounceOffset * 0.28;
+          p.userData.bounceVel *= 0.78;
+          p.scale.y = 1 + p.userData.bounceOffset;
+          p.scale.x = 1 - p.userData.bounceOffset * 0.4;
+          p.scale.z = 1 - p.userData.bounceOffset * 0.4;
+        } else {
+          p.scale.set(1, 1, 1);
+        }
+      });
+
+      // Ground footprint tracks the active piece and marks the position SPACE will lock in.
+      if (placementIndicator && STATE.activePiece && STATE.phase === 'BUILD') {
+        placementIndicator.position.x = STATE.activePiece.position.x;
+        placementIndicator.position.y = STATE.activePiece.userData.spec.idealPos.y + 0.015;
+        placementIndicator.position.z = STATE.activePiece.position.z;
+        placementIndicator.rotation.y = STATE.activePiece.rotation.y;
+        placementIndicator.scale.copy(STATE.activePiece.scale);
+      }
+
+      // 3. Showcase Cinematic Turntable Spin
+      if (STATE.phase === 'SHOWCASE') {
+        turntableGroup.rotation.y += 0.36 * dt;
+      }
+
+      // 4. Smooth 3D Camera Orbit Interpolation
+      const lerpFactor = Math.min(1, dt * 6.5);
+      STATE.camTheta += (STATE.targetTheta - STATE.camTheta) * lerpFactor;
+      STATE.camPhi += (STATE.targetPhi - STATE.camPhi) * lerpFactor;
+      STATE.camRadius += (STATE.targetRadius - STATE.camRadius) * lerpFactor;
+      STATE.currentLookY += (STATE.targetLookY - STATE.currentLookY) * lerpFactor;
+
+      camera.position.set(
+        STATE.camRadius * Math.sin(STATE.camPhi) * Math.sin(STATE.camTheta),
+        STATE.currentLookY + STATE.camRadius * Math.cos(STATE.camPhi),
+        STATE.camRadius * Math.sin(STATE.camPhi) * Math.cos(STATE.camTheta)
+      );
+      camera.lookAt(0, STATE.currentLookY, 0);
+
+      // 5. Snowfall & Crumb Burst Update
+      const posAttr = snowGeo.attributes.position;
+      const snowMult = STATE.phase === 'SHOWCASE' ? 1.55 : 0.9;
+      for (let i = 0; i < snowCount; i++) {
+        let y = posAttr.getY(i) - snowSpeeds[i] * snowMult * dt;
+        let x = posAttr.getX(i) + Math.sin(clock.elapsedTime + i) * 0.25 * dt;
+        if (y < -0.2) {
+          y = 13.5;
+          x = (Math.random() - 0.5) * 28;
+        }
+        posAttr.setXYZ(i, x, y, posAttr.getZ(i));
+      }
+      posAttr.needsUpdate = true;
+
+      for (let i = crumbParticles.length - 1; i >= 0; i--) {
+        const c = crumbParticles[i];
+        c.mesh.position.x += c.vx * dt;
+        c.mesh.position.y += c.vy * dt;
+        c.mesh.position.z += c.vz * dt;
+        c.vy -= 9.8 * dt;
+        c.mesh.rotation.x += 5 * dt;
+        c.mesh.rotation.y += 4 * dt;
+        c.life -= 1.35 * dt;
+        c.mesh.scale.setScalar(Math.max(0.01, c.life));
+        if (c.life <= 0) {
+          scene.remove(c.mesh);
+          crumbParticles.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // Responsive Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = function () {
+      resetGame();
+      animate();
+    };
+  </script>
+</body>
+</html>
